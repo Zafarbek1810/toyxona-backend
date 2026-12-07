@@ -1,0 +1,261 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  customer
+  seller
+  specialist
+  admin
+}
+
+enum ListingStatus {
+  pending
+  active
+  inactive
+  blocked
+}
+
+enum BookingStatus {
+  pending
+  confirmed
+  cancelled
+}
+
+enum SessionSlot {
+  morning
+  lunch
+  evening
+}
+
+enum ReviewTarget {
+  venue
+  specialist
+}
+
+enum FavoriteKind {
+  venue
+  specialist
+}
+
+enum NotificationType {
+  booking
+  review
+  system
+}
+
+model User {
+  id             Int      @id @default(autoincrement())
+  phone          String   @unique
+  email          String?  @unique
+  passwordHash   String
+  firstName      String
+  lastName       String
+  role           Role     @default(customer)
+  birthDate      String?
+  city           String?
+  active         Boolean  @default(true)
+  language       String   @default("uz")
+  currency       String   @default("uzs")
+  bookingUpdates Boolean  @default(true)
+  promoEmails    Boolean  @default(false)
+  smsAlerts      Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  owner          OwnerProfile?
+  specialist     Specialist?
+  bookings       Booking[]
+  reviews        Review[]
+  favorites      Favorite[]
+  notifications  Notification[]
+  passwordResets PasswordReset[]
+}
+
+model OwnerProfile {
+  id          Int           @id @default(autoincrement())
+  userId      Int           @unique
+  name        String
+  phone       String?
+  email       String?
+  region      String?
+  description String?
+  verified    Boolean       @default(false)
+  status      ListingStatus @default(pending)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venues Venue[]
+}
+
+model Venue {
+  id          Int           @id @default(autoincrement())
+  ownerId     Int?
+  name        String
+  region      String
+  district    String
+  address     String
+  phone       String
+  hours       String        @default("09:00 - 23:00")
+  description String
+  minGuests   Int           @default(0)
+  maxGuests   Int           @default(0)
+  priceFrom   Int?
+  image       String?
+  gallery     String        @default("[]")
+  amenities   String        @default("[]")
+  menu        String        @default("[]")
+  rating      Float         @default(0)
+  reviewCount Int           @default(0)
+  status      ListingStatus @default(active)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  owner     OwnerProfile? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  halls     Hall[]
+  bookings  Booking[]
+  reviews   Review[]
+  favorites Favorite[]
+}
+
+model Hall {
+  id       Int     @id @default(autoincrement())
+  venueId  Int
+  name     String
+  capacity Int
+  price    Int?
+  venue    Venue   @relation(fields: [venueId], references: [id], onDelete: Cascade)
+}
+
+model SpecialistCategory {
+  id        String   @id
+  name      String
+  short     String
+  icon      String
+  group     String?
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  specialists Specialist[]
+}
+
+model Specialist {
+  id          Int           @id @default(autoincrement())
+  userId      Int?          @unique
+  categoryId  String
+  name        String
+  region      String
+  district    String        @default("")
+  phone       String
+  priceFrom   Int?
+  bio         String        @default("")
+  image       String?
+    gallery     String        @default("[]")
+  rating      Float         @default(0)
+  reviewCount Int           @default(0)
+  featured    Boolean       @default(false)
+  status      ListingStatus @default(pending)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user      User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  category  SpecialistCategory  @relation(fields: [categoryId], references: [id])
+  reviews   Review[]
+  favorites Favorite[]
+}
+
+model Booking {
+  id         Int           @id @default(autoincrement())
+  venueId    Int
+  customerId Int?
+  session    SessionSlot
+  date       String
+  guests     Int
+  name       String
+  phone      String
+  note       String        @default("")
+  status     BookingStatus @default(pending)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  venue    Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  customer User? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+}
+
+model Review {
+  id           Int          @id @default(autoincrement())
+  target       ReviewTarget
+  venueId      Int?
+  specialistId Int?
+  userId       Int?
+  name         String
+  rating       Int
+  text         String
+  reply        String?
+  repliedAt    DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  venue      Venue?      @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  specialist Specialist? @relation(fields: [specialistId], references: [id], onDelete: Cascade)
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+model Favorite {
+  id           Int          @id @default(autoincrement())
+  userId       Int
+  kind         FavoriteKind
+  venueId      Int?
+  specialistId Int?
+  createdAt    DateTime     @default(now())
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venue      Venue?      @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  specialist Specialist? @relation(fields: [specialistId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, venueId])
+  @@unique([userId, specialistId])
+}
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  title     String
+  message   String
+  type      NotificationType @default(system)
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PasswordReset {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PlatformSettings {
+  id                     Int      @id @default(1)
+  name                   String   @default("To'yxona")
+  supportEmail           String   @default("info@toyxona.uz")
+  phone                  String   @default("+998 97 360 87 87")
+  address                String   @default("Xorazm")
+  autoApproveVenues      Boolean  @default(false)
+  autoApproveSpecialists Boolean  @default(false)
+  maintenanceMode        Boolean  @default(false)
+  updatedAt              DateTime @updatedAt
+}
